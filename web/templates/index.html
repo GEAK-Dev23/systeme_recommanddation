@@ -1,0 +1,1705 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>LightGCN — Système de Recommandation</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+      :root {
+        --bg: #f7f8fa;
+        --surface: #fff;
+        --border: #e5e7eb;
+        --border2: #d1d5db;
+        --text: #111827;
+        --muted: #6b7280;
+        --hint: #9ca3af;
+        --blue: #2563eb;
+        --blue-l: #eff6ff;
+        --blue-m: #dbeafe;
+        --purple: #7c3aed;
+        --purple-l: #f5f3ff;
+        --green: #16a34a;
+        --green-l: #f0fdf4;
+        --amber: #d97706;
+        --amber-l: #fffbeb;
+        --red: #dc2626;
+        --red-l: #fef2f2;
+        --r: 8px;
+        --rl: 12px;
+        --sw: 210px;
+      }
+      html,
+      body {
+        height: 100%;
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        font-size: 14px;
+        color: var(--text);
+        background: var(--bg);
+      }
+      body {
+        display: flex;
+        min-height: 100vh;
+      }
+
+      /* SIDEBAR */
+      .sidebar {
+        width: var(--sw);
+        background: var(--surface);
+        border-right: 1px solid var(--border);
+        display: flex;
+        flex-direction: column;
+        position: fixed;
+        top: 0;
+        left: 0;
+        bottom: 0;
+        z-index: 10;
+      }
+      .s-logo {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 1.1rem 1rem;
+        border-bottom: 1px solid var(--border);
+      }
+      .s-logo-icon {
+        width: 34px;
+        height: 34px;
+        background: var(--blue);
+        color: #fff;
+        border-radius: 6px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.5px;
+        flex-shrink: 0;
+      }
+      .s-logo-title {
+        font-size: 14px;
+        font-weight: 600;
+      }
+      .s-logo-sub {
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .s-nav {
+        padding: 0.4rem 0;
+        flex: 1;
+      }
+      .nav-item {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        padding: 0.55rem 0.85rem;
+        margin: 1px 8px;
+        border-radius: var(--r);
+        cursor: pointer;
+        color: var(--muted);
+        font-size: 13px;
+        font-weight: 500;
+        text-decoration: none;
+        transition:
+          background 0.1s,
+          color 0.1s;
+        border: none;
+        background: none;
+        width: calc(100% - 16px);
+        text-align: left;
+      }
+      .nav-item:hover {
+        background: var(--bg);
+        color: var(--text);
+      }
+      .nav-item.active {
+        background: var(--blue-l);
+        color: var(--blue);
+      }
+      .s-footer {
+        padding: 0.85rem 1rem;
+        border-top: 1px solid var(--border);
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .s-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--hint);
+        flex-shrink: 0;
+        transition: background 0.3s;
+      }
+      .s-dot.ok {
+        background: var(--green);
+      }
+      .s-dot.warn {
+        background: var(--amber);
+      }
+      .s-dot.err {
+        background: var(--red);
+      }
+      .s-txt {
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      /* MAIN */
+      .main {
+        margin-left: var(--sw);
+        flex: 1;
+        padding: 1.75rem 2rem;
+        max-width: 1080px;
+      }
+      .tab {
+        display: none;
+      }
+      .tab.active {
+        display: block;
+      }
+      .ph {
+        margin-bottom: 1.5rem;
+      }
+      .ph h1 {
+        font-size: 20px;
+        font-weight: 600;
+        margin-bottom: 0.2rem;
+      }
+      .ph-sub {
+        font-size: 13px;
+        color: var(--muted);
+      }
+
+      /* CARDS */
+      .card {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--rl);
+        padding: 1.1rem 1.35rem;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+      }
+      .ch {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 0.9rem;
+      }
+      .ch h2 {
+        font-size: 14px;
+        font-weight: 600;
+        flex: 1;
+      }
+      .g2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 1rem;
+      }
+      .g3 {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1fr;
+        gap: 1rem;
+      }
+      .g4 {
+        display: grid;
+        grid-template-columns: repeat(4, 1fr);
+        gap: 0.85rem;
+      }
+
+      /* STAT CARDS */
+      .sc {
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: var(--rl);
+        padding: 1rem 1.15rem;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+      }
+      .sc-icon {
+        width: 34px;
+        height: 34px;
+        border-radius: 6px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        margin-bottom: 0.65rem;
+      }
+      .ic-blue {
+        background: var(--blue-m);
+        color: var(--blue);
+      }
+      .ic-purple {
+        background: var(--purple-l);
+        color: var(--purple);
+      }
+      .ic-green {
+        background: var(--green-l);
+        color: var(--green);
+      }
+      .ic-amber {
+        background: var(--amber-l);
+        color: var(--amber);
+      }
+      .sc-val {
+        font-size: 22px;
+        font-weight: 600;
+        margin-bottom: 0.15rem;
+      }
+      .sc-lbl {
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      /* BADGES */
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 2px 9px;
+        border-radius: 20px;
+        font-size: 11px;
+        font-weight: 500;
+        background: var(--bg);
+        color: var(--muted);
+        border: 1px solid var(--border);
+      }
+      .b-ok {
+        background: var(--green-l);
+        color: var(--green);
+        border-color: #bbf7d0;
+      }
+      .b-warn {
+        background: var(--amber-l);
+        color: var(--amber);
+        border-color: #fde68a;
+      }
+      .b-err {
+        background: var(--red-l);
+        color: var(--red);
+        border-color: #fecaca;
+      }
+      .b-blue {
+        background: var(--blue-l);
+        color: var(--blue);
+        border-color: var(--blue-m);
+      }
+
+      /* BUTTONS */
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0.45rem 0.9rem;
+        border-radius: var(--r);
+        font-size: 13px;
+        font-weight: 500;
+        cursor: pointer;
+        border: 1px solid var(--border2);
+        background: var(--surface);
+        color: var(--text);
+        transition: background 0.1s;
+        white-space: nowrap;
+      }
+      .btn:hover {
+        background: var(--bg);
+      }
+      .btn:active {
+        opacity: 0.85;
+      }
+      .btn:disabled {
+        opacity: 0.45;
+        cursor: not-allowed;
+      }
+      .btn-p {
+        background: var(--blue);
+        border-color: var(--blue);
+        color: #fff;
+      }
+      .btn-p:hover {
+        background: #1d4ed8;
+      }
+      .btn-sm {
+        padding: 0.3rem 0.7rem;
+        font-size: 12px;
+      }
+
+      /* FORMS */
+      .fg {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      .fg label {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--muted);
+      }
+      .fg input,
+      .fg select {
+        padding: 0.4rem 0.65rem;
+        border: 1px solid var(--border2);
+        border-radius: 6px;
+        font-size: 13px;
+        color: var(--text);
+        background: var(--surface);
+        width: 100%;
+      }
+      .fg input:focus,
+      .fg select:focus {
+        outline: none;
+        border-color: var(--blue);
+      }
+      .fgrid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.65rem;
+      }
+
+      /* STATUS LIST */
+      .slist {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      .srow {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        padding: 0.45rem 0.7rem;
+        background: var(--bg);
+        border-radius: 6px;
+        font-size: 13px;
+      }
+
+      /* ARCH */
+      .arch {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-wrap: wrap;
+        margin: 0.4rem 0;
+      }
+      .an {
+        flex: 1;
+        min-width: 75px;
+        padding: 0.55rem 0.4rem;
+        border-radius: 6px;
+        text-align: center;
+        font-size: 11.5px;
+        font-weight: 500;
+        line-height: 1.4;
+      }
+      .an small {
+        font-size: 10px;
+        font-weight: 400;
+        display: block;
+      }
+      .an.blue {
+        background: var(--blue-m);
+        color: #1e40af;
+      }
+      .an.purple {
+        background: var(--purple-l);
+        color: #5b21b6;
+      }
+      .an.green {
+        background: var(--green-l);
+        color: #15803d;
+      }
+      .an.amber {
+        background: var(--amber-l);
+        color: #b45309;
+      }
+      .aa {
+        color: var(--hint);
+        font-size: 15px;
+        flex-shrink: 0;
+      }
+      .prow {
+        display: flex;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+        margin-top: 0.75rem;
+      }
+      .plbl {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .pval {
+        font-size: 12px;
+        font-weight: 600;
+        margin-right: 0.4rem;
+      }
+
+      /* INFO TABLE */
+      .itbl {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+      .irow {
+        display: flex;
+        justify-content: space-between;
+        font-size: 13px;
+        padding: 0.35rem 0;
+        border-bottom: 1px solid var(--border);
+      }
+      .irow span:first-child {
+        color: var(--muted);
+      }
+      .irow span:last-child {
+        font-weight: 500;
+      }
+
+      /* STEPS */
+      .steps {
+        display: flex;
+        flex-direction: column;
+        gap: 0.65rem;
+      }
+      .step {
+        display: flex;
+        gap: 0.65rem;
+        align-items: flex-start;
+      }
+      .snum {
+        width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: var(--blue);
+        color: #fff;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 10px;
+        font-weight: 700;
+        flex-shrink: 0;
+        margin-top: 2px;
+      }
+      .step strong {
+        font-size: 13px;
+        display: block;
+        margin-bottom: 1px;
+      }
+      .step small {
+        font-size: 12px;
+        color: var(--muted);
+        line-height: 1.5;
+      }
+
+      /* LOG */
+      .logbox {
+        background: #0f172a;
+        color: #94a3b8;
+        border-radius: 6px;
+        padding: 0.7rem 0.9rem;
+        font-family: "SF Mono", "Fira Code", monospace;
+        font-size: 11.5px;
+        line-height: 1.8;
+        white-space: pre-wrap;
+        word-break: break-all;
+        overflow-y: auto;
+      }
+      .lok {
+        color: #4ade80;
+      }
+      .lwarn {
+        color: #fbbf24;
+      }
+      .linfo {
+        color: #60a5fa;
+      }
+
+      /* PROGRESS */
+      .pb-wrap {
+        background: var(--border);
+        border-radius: 20px;
+        height: 5px;
+        overflow: hidden;
+      }
+      .pb-fill {
+        height: 100%;
+        background: var(--blue);
+        border-radius: 20px;
+        transition: width 0.4s ease;
+      }
+
+      /* REC LIST */
+      .ri {
+        display: flex;
+        align-items: flex-start;
+        gap: 0.65rem;
+        padding: 0.6rem 0;
+        border-bottom: 1px solid var(--border);
+      }
+      .ri:last-child {
+        border-bottom: none;
+      }
+      .rrank {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        background: var(--blue-l);
+        color: var(--blue);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 11px;
+        font-weight: 700;
+        flex-shrink: 0;
+      }
+      .rgold {
+        background: #fef3c7;
+        color: #92400e;
+      }
+      .rsilver {
+        background: #f1f5f9;
+        color: #475569;
+      }
+      .rbronze {
+        background: #fff7ed;
+        color: #9a3412;
+      }
+      .rtitle {
+        font-size: 13px;
+        font-weight: 500;
+        line-height: 1.4;
+      }
+      .rgenre {
+        font-size: 11.5px;
+        color: var(--muted);
+        margin-top: 1px;
+      }
+      .rscore {
+        margin-left: auto;
+        font-size: 12px;
+        font-weight: 600;
+        color: var(--blue);
+        flex-shrink: 0;
+      }
+
+      /* TABLE */
+      .tw {
+        overflow-x: auto;
+      }
+      table.dt {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+      table.dt th {
+        text-align: left;
+        padding: 0.45rem 0.7rem;
+        background: var(--bg);
+        color: var(--muted);
+        font-weight: 600;
+        font-size: 11.5px;
+        border-bottom: 1px solid var(--border);
+      }
+      table.dt td {
+        padding: 0.45rem 0.7rem;
+        border-bottom: 1px solid var(--border);
+        color: var(--text);
+      }
+      table.dt tr:last-child td {
+        border-bottom: none;
+      }
+      table.dt tr:hover td {
+        background: var(--bg);
+      }
+
+      /* ALERT */
+      .alert {
+        padding: 0.65rem 0.9rem;
+        border-radius: 6px;
+        font-size: 13px;
+        line-height: 1.5;
+        margin-top: 0.75rem;
+      }
+      .alert-err {
+        background: var(--red-l);
+        color: var(--red);
+        border: 1px solid #fecaca;
+      }
+      .alert-ok {
+        background: var(--green-l);
+        color: var(--green);
+        border: 1px solid #bbf7d0;
+      }
+
+      .mt {
+        margin-top: 1rem;
+      }
+      .mt2 {
+        margin-top: 1.5rem;
+      }
+      .muted {
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .gap {
+        display: flex;
+        gap: 0.5rem;
+        flex-wrap: wrap;
+        align-items: center;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+      <div class="s-logo">
+        <div class="s-logo-icon">GCN</div>
+        <div>
+          <div class="s-logo-title">LightGCN</div>
+          <div class="s-logo-sub">Recommender System</div>
+        </div>
+      </div>
+      <nav class="s-nav">
+        <button
+          class="nav-item active"
+          data-tab="dashboard"
+          onclick="go('dashboard')"
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <rect x="3" y="3" width="7" height="7" rx="1" />
+            <rect x="14" y="3" width="7" height="7" rx="1" />
+            <rect x="3" y="14" width="7" height="7" rx="1" />
+            <rect x="14" y="14" width="7" height="7" rx="1" />
+          </svg>
+          Tableau de bord
+        </button>
+        <button class="nav-item" data-tab="data" onclick="go('data')">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <ellipse cx="12" cy="5" rx="9" ry="3" />
+            <path d="M3 5v14a9 3 0 0 0 18 0V5" />
+            <path d="M3 12a9 3 0 0 0 18 0" />
+          </svg>
+          Données
+        </button>
+        <button class="nav-item" data-tab="train" onclick="go('train')">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+          </svg>
+          Entraînement
+        </button>
+        <button class="nav-item" data-tab="recommend" onclick="go('recommend')">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <polygon
+              points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"
+            />
+          </svg>
+          Recommandations
+        </button>
+        <button class="nav-item" data-tab="metrics" onclick="go('metrics')">
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+          >
+            <line x1="18" y1="20" x2="18" y2="10" />
+            <line x1="12" y1="20" x2="12" y2="4" />
+            <line x1="6" y1="20" x2="6" y2="14" />
+          </svg>
+          Métriques
+        </button>
+      </nav>
+      <div class="s-footer">
+        <div class="s-dot" id="sDot"></div>
+        <span class="s-txt" id="sTxt">Connexion…</span>
+      </div>
+    </aside>
+
+    <!-- MAIN -->
+    <main class="main">
+      <!-- DASHBOARD -->
+      <section class="tab active" id="tab-dashboard">
+        <div class="ph">
+          <h1>Tableau de bord</h1>
+          <div class="ph-sub">
+            Vue d'ensemble du système LightGCN — MovieLens
+          </div>
+        </div>
+
+        <div class="g4">
+          <div class="sc">
+            <div class="sc-icon ic-blue">
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                <circle cx="9" cy="7" r="4" />
+              </svg>
+            </div>
+            <div class="sc-val" id="dUsers">—</div>
+            <div class="sc-lbl">Utilisateurs</div>
+          </div>
+          <div class="sc">
+            <div class="sc-icon ic-purple">
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <rect x="2" y="2" width="20" height="20" rx="2" />
+                <path d="M7 12h10M7 8h10M7 16h6" />
+              </svg>
+            </div>
+            <div class="sc-val" id="dMovies">—</div>
+            <div class="sc-lbl">Films</div>
+          </div>
+          <div class="sc">
+            <div class="sc-icon ic-green">
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                <polyline points="22 4 12 14.01 9 11.01" />
+              </svg>
+            </div>
+            <div class="sc-val" id="dRatings">—</div>
+            <div class="sc-lbl">Évaluations</div>
+          </div>
+          <div class="sc">
+            <div class="sc-icon ic-amber">
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <polygon
+                  points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"
+                />
+              </svg>
+            </div>
+            <div class="sc-val" id="dAvg">—</div>
+            <div class="sc-lbl">Note moyenne</div>
+          </div>
+        </div>
+
+        <div class="g2 mt2">
+          <div class="card">
+            <div class="ch"><h2>Statut du système</h2></div>
+            <div class="slist">
+              <div class="srow">
+                <span>Données MovieLens</span
+                ><span class="badge" id="bData">—</span>
+              </div>
+              <div class="srow">
+                <span>Modèle entraîné</span
+                ><span class="badge" id="bModel">—</span>
+              </div>
+              <div class="srow">
+                <span>Modèle en mémoire</span
+                ><span class="badge" id="bLoaded">—</span>
+              </div>
+            </div>
+            <div class="gap mt">
+              <button class="btn btn-p" onclick="go('data')">
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <ellipse cx="12" cy="5" rx="9" ry="3" />
+                  <path d="M3 5v14a9 3 0 0 0 18 0V5" />
+                  <path d="M3 12a9 3 0 0 0 18 0" />
+                </svg>
+                Préparer les données
+              </button>
+              <button class="btn" onclick="go('train')">
+                <svg
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <polygon points="5 3 19 12 5 21 5 3" />
+                </svg>
+                Entraîner le modèle
+              </button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="ch"><h2>Architecture LightGCN</h2></div>
+            <div class="arch">
+              <div class="an blue">
+                Graphe biparti<small>Users × Films</small>
+              </div>
+              <div class="aa">→</div>
+              <div class="an purple">Propagation<small>K=3 couches</small></div>
+              <div class="aa">→</div>
+              <div class="an green">Embeddings<small>Mean pooling</small></div>
+              <div class="aa">→</div>
+              <div class="an amber">Top-K<small>BPR score</small></div>
+            </div>
+            <div class="prow">
+              <span class="plbl">Embed dim</span><span class="pval">64</span>
+              <span class="plbl">Couches</span><span class="pval">3</span>
+              <span class="plbl">Loss</span><span class="pval">BPR</span>
+              <span class="plbl">Top-K</span><span class="pval">20</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- DONNÉES -->
+      <section class="tab" id="tab-data">
+        <div class="ph">
+          <h1>Données</h1>
+          <div class="ph-sub">
+            Téléchargement et exploration du dataset MovieLens-Latest-Small
+          </div>
+        </div>
+
+        <div class="g2">
+          <div class="card">
+            <div class="ch"><h2>Dataset MovieLens</h2></div>
+            <p class="muted" style="line-height: 1.6; margin-bottom: 1rem">
+              MovieLens-Latest-Small contient 100 836 évaluations de 610
+              utilisateurs sur 9 742 films, collectées par le GroupLens Research
+              Lab.
+            </p>
+            <div class="itbl">
+              <div class="irow">
+                <span>Source</span><span>grouplens.org</span>
+              </div>
+              <div class="irow">
+                <span>Taille</span><span>~6 Mo (ZIP)</span>
+              </div>
+              <div class="irow">
+                <span>Format</span><span>CSV (ratings, movies, tags)</span>
+              </div>
+              <div class="irow">
+                <span>Destination</span><span>data/ml-latest-small/</span>
+              </div>
+            </div>
+            <div class="mt">
+              <button
+                class="btn btn-p"
+                id="btnDownload"
+                onclick="downloadData()"
+              >
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                Télécharger le dataset
+              </button>
+            </div>
+            <div
+              id="dlLog"
+              class="logbox mt"
+              style="display: none; max-height: 120px"
+            ></div>
+            <div id="dlOk" class="alert alert-ok mt" style="display: none">
+              ✔ Dataset prêt dans data/ml-latest-small/
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="ch"><h2>Prétraitement appliqué</h2></div>
+            <div class="steps">
+              <div class="step">
+                <div class="snum">1</div>
+                <div>
+                  <strong>Filtrage</strong
+                  ><small
+                    >Interactions avec rating ≥ 3.5 uniquement (signal positif
+                    implicite)</small
+                  >
+                </div>
+              </div>
+              <div class="step">
+                <div class="snum">2</div>
+                <div>
+                  <strong>Re-indexation</strong
+                  ><small
+                    >IDs utilisateurs et films remappés vers [0, N-1]
+                    continus</small
+                  >
+                </div>
+              </div>
+              <div class="step">
+                <div class="snum">3</div>
+                <div>
+                  <strong>Split leave-one-out</strong
+                  ><small
+                    >Dernière interaction de chaque user → jeu de test</small
+                  >
+                </div>
+              </div>
+              <div class="step">
+                <div class="snum">4</div>
+                <div>
+                  <strong>Graphe normalisé</strong
+                  ><small
+                    >Matrice bipartie D⁻¹/² A D⁻¹/² pour la propagation
+                    LightGCN</small
+                  >
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card mt2">
+          <div class="ch">
+            <h2>Top 20 utilisateurs (par nombre d'évaluations)</h2>
+          </div>
+          <div class="tw" id="usersTable">
+            <p class="muted">Téléchargez le dataset pour voir les données.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- ENTRAÎNEMENT -->
+      <section class="tab" id="tab-train">
+        <div class="ph">
+          <h1>Entraînement</h1>
+          <div class="ph-sub">
+            Configurer et lancer l'entraînement du modèle LightGCN
+          </div>
+        </div>
+
+        <div class="g2">
+          <div class="card">
+            <div class="ch"><h2>Hyperparamètres</h2></div>
+            <div class="fgrid">
+              <div class="fg">
+                <label>Dimension des embeddings</label
+                ><input
+                  type="number"
+                  id="pEmbed"
+                  value="64"
+                  min="16"
+                  max="256"
+                />
+              </div>
+              <div class="fg">
+                <label>Nombre de couches GCN</label
+                ><input type="number" id="pLayers" value="3" min="1" max="5" />
+              </div>
+              <div class="fg">
+                <label>Learning rate (Adam)</label
+                ><input
+                  type="number"
+                  id="pLr"
+                  value="0.001"
+                  step="0.0001"
+                  min="0.0001"
+                />
+              </div>
+              <div class="fg">
+                <label>Régularisation L2 (λ)</label
+                ><input
+                  type="number"
+                  id="pDecay"
+                  value="0.0001"
+                  step="0.00001"
+                />
+              </div>
+              <div class="fg">
+                <label>Taille du batch</label
+                ><input
+                  type="number"
+                  id="pBatch"
+                  value="1024"
+                  min="128"
+                  max="4096"
+                />
+              </div>
+              <div class="fg">
+                <label>Nombre d'epochs</label
+                ><input
+                  type="number"
+                  id="pEpochs"
+                  value="50"
+                  min="5"
+                  max="200"
+                />
+              </div>
+              <div class="fg">
+                <label>Top-K (évaluation)</label
+                ><input type="number" id="pTopk" value="20" min="5" max="50" />
+              </div>
+            </div>
+            <div class="gap mt">
+              <button class="btn btn-p" id="btnTrain" onclick="startTraining()">
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <polygon points="5 3 19 12 5 21 5 3" />
+                </svg>
+                Lancer l'entraînement
+              </button>
+              <button class="btn" onclick="loadExistingModel()">
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                Charger modèle existant
+              </button>
+            </div>
+            <div
+              id="trainAlert"
+              class="alert alert-err mt"
+              style="display: none"
+            ></div>
+          </div>
+
+          <div class="card">
+            <div class="ch">
+              <h2>Journal d'entraînement</h2>
+              <span class="badge" id="trainBadge">En attente</span>
+            </div>
+            <div
+              class="logbox"
+              id="trainLog"
+              style="height: 230px; overflow-y: auto"
+            >
+              <span class="muted"
+                >Cliquez sur "Lancer l'entraînement" pour démarrer.</span
+              >
+            </div>
+            <div id="trainProg" style="margin-top: 0.85rem; display: none">
+              <div class="pb-wrap">
+                <div class="pb-fill" id="pbFill" style="width: 0%"></div>
+              </div>
+              <div
+                style="margin-top: 0.4rem; font-size: 12px; color: var(--muted)"
+                id="pbLabel"
+              ></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card mt2" id="liveCard" style="display: none">
+          <div class="ch"><h2>Courbes en temps réel</h2></div>
+          <div style="height: 220px"><canvas id="liveChart"></canvas></div>
+        </div>
+      </section>
+
+      <!-- RECOMMANDATIONS -->
+      <section class="tab" id="tab-recommend">
+        <div class="ph">
+          <h1>Recommandations</h1>
+          <div class="ph-sub">
+            Générer des recommandations Top-K personnalisées
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="ch"><h2>Paramètres</h2></div>
+          <div
+            style="
+              display: flex;
+              gap: 1rem;
+              align-items: flex-end;
+              flex-wrap: wrap;
+            "
+          >
+            <div class="fg" style="flex: 1; min-width: 140px">
+              <label>ID utilisateur (MovieLens original)</label>
+              <input type="number" id="recUserId" value="1" min="1" />
+            </div>
+            <div class="fg" style="width: 160px">
+              <label>Nombre de recommandations</label>
+              <input type="number" id="recK" value="10" min="1" max="50" />
+            </div>
+            <div style="padding-bottom: 2px">
+              <button class="btn btn-p" onclick="getRecs()">
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                >
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+                Générer
+              </button>
+            </div>
+          </div>
+          <div
+            id="recAlert"
+            class="alert alert-err mt"
+            style="display: none"
+          ></div>
+        </div>
+
+        <div class="g2 mt2" id="recOut" style="display: none">
+          <div class="card">
+            <div class="ch">
+              <h2>Films recommandés</h2>
+              <span class="badge b-blue" id="recCnt"></span>
+            </div>
+            <div id="recList"></div>
+          </div>
+          <div class="card">
+            <div class="ch"><h2>Films déjà vus (échantillon)</h2></div>
+            <div id="seenList"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- MÉTRIQUES -->
+      <section class="tab" id="tab-metrics">
+        <div class="ph">
+          <h1>Métriques</h1>
+          <div class="ph-sub">Performances d'évaluation du modèle entraîné</div>
+        </div>
+
+        <div class="g3">
+          <div class="sc">
+            <div class="sc-icon ic-green">
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <polyline points="23 6 13.5 15.5 8.5 10.5 1 18" />
+              </svg>
+            </div>
+            <div class="sc-val" id="mRecall">—</div>
+            <div class="sc-lbl">Meilleur Recall@20</div>
+          </div>
+          <div class="sc">
+            <div class="sc-icon ic-blue">
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <line x1="18" y1="20" x2="18" y2="10" />
+                <line x1="12" y1="20" x2="12" y2="4" />
+                <line x1="6" y1="20" x2="6" y2="14" />
+              </svg>
+            </div>
+            <div class="sc-val" id="mNdcg">—</div>
+            <div class="sc-lbl">Meilleur NDCG@20</div>
+          </div>
+          <div class="sc">
+            <div class="sc-icon ic-amber">
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <line x1="12" y1="8" x2="12" y2="12" />
+                <line x1="12" y1="16" x2="12.01" y2="16" />
+              </svg>
+            </div>
+            <div class="sc-val" id="mEpoch">—</div>
+            <div class="sc-lbl">Epoch optimal</div>
+          </div>
+        </div>
+
+        <div class="g2 mt2">
+          <div class="card">
+            <div class="ch"><h2>BPR Loss</h2></div>
+            <div style="height: 200px"><canvas id="cLoss"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="ch"><h2>Recall@20 &amp; NDCG@20</h2></div>
+            <div style="height: 200px"><canvas id="cMetrics"></canvas></div>
+          </div>
+        </div>
+
+        <div class="card mt2">
+          <div class="ch"><h2>Historique détaillé</h2></div>
+          <div class="tw" id="histTable">
+            <p class="muted">Aucune donnée d'entraînement disponible.</p>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const API = "http://localhost:5000";
+      let liveChart = null,
+        cLoss = null,
+        cMetrics = null,
+        pollIv = null,
+        totalEpochs = 50;
+
+      /* ── Navigation ── */
+      function go(name) {
+        document
+          .querySelectorAll(".tab")
+          .forEach((t) => t.classList.remove("active"));
+        document
+          .querySelectorAll(".nav-item")
+          .forEach((n) => n.classList.remove("active"));
+        document.getElementById("tab-" + name).classList.add("active");
+        document
+          .querySelector('[data-tab="' + name + '"]')
+          .classList.add("active");
+        if (name === "metrics") loadMetrics();
+        if (name === "data") loadUsers();
+      }
+
+      /* ── API helper ── */
+      async function api(path, opts) {
+        try {
+          const r = await fetch(API + path, opts);
+          return await r.json();
+        } catch (e) {
+          return {
+            error:
+              'Impossible de contacter le serveur Flask (http://localhost:5000). Vérifiez que "python app.py" est lancé.',
+          };
+        }
+      }
+
+      /* ── Status ── */
+      async function refreshStatus() {
+        const d = await api("/api/status");
+        if (d.error) {
+          document.getElementById("sDot").className = "s-dot err";
+          document.getElementById("sTxt").textContent = "Serveur hors ligne";
+          setBadge("bData", "", "—");
+          setBadge("bModel", "", "—");
+          setBadge("bLoaded", "", "—");
+          return;
+        }
+        if (d.stats && d.stats.users) {
+          setText("dUsers", d.stats.users.toLocaleString());
+          setText("dMovies", d.stats.movies.toLocaleString());
+          setText("dRatings", d.stats.total_ratings.toLocaleString());
+          setText("dAvg", d.stats.avg_rating.toFixed(1) + " ★");
+        }
+        setBadge("bData", d.data_ready, "Disponible", "Absent");
+        setBadge("bModel", d.model_ready, "Entraîné", "Manquant");
+        setBadge("bLoaded", d.model_loaded, "En mémoire", "Non chargé");
+
+        const dot = document.getElementById("sDot"),
+          st = document.getElementById("sTxt");
+        if (d.training) {
+          dot.className = "s-dot warn";
+          st.textContent = "Entraînement…";
+        } else if (d.model_loaded) {
+          dot.className = "s-dot ok";
+          st.textContent = "Prêt";
+        } else if (d.data_ready) {
+          dot.className = "s-dot warn";
+          st.textContent = "Modèle requis";
+        } else {
+          dot.className = "s-dot err";
+          st.textContent = "Données requises";
+        }
+      }
+      function setText(id, v) {
+        const e = document.getElementById(id);
+        if (e) e.textContent = v;
+      }
+      function setBadge(id, ok, okL, koL) {
+        const e = document.getElementById(id);
+        if (!e) return;
+        e.textContent = ok ? okL : koL;
+        e.className = "badge " + (ok ? "b-ok" : "b-warn");
+      }
+
+      /* ── Download data ── */
+      async function downloadData() {
+        const btn = document.getElementById("btnDownload");
+        const log = document.getElementById("dlLog");
+        const ok = document.getElementById("dlOk");
+        btn.disabled = true;
+        btn.innerHTML =
+          '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> Téléchargement…';
+        log.style.display = "block";
+        ok.style.display = "none";
+        log.innerHTML =
+          '<span class="linfo">Connexion aux serveurs GroupLens…\n</span>';
+
+        const d = await api("/api/download-data", { method: "POST" });
+        if (d && d.error) {
+          log.innerHTML +=
+            '<span style="color:#f87171">' + d.error + "</span>\n";
+          btn.disabled = false;
+          btn.innerHTML = "Télécharger le dataset";
+          return;
+        }
+
+        const iv = setInterval(async () => {
+          const s = await api("/api/status");
+          if (s.data_ready) {
+            clearInterval(iv);
+            log.style.display = "none";
+            ok.style.display = "block";
+            btn.disabled = false;
+            btn.innerHTML =
+              '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg> Télécharger à nouveau';
+            refreshStatus();
+            loadUsers();
+          } else {
+            log.innerHTML += '<span class="linfo">…</span>\n';
+            log.scrollTop = log.scrollHeight;
+          }
+        }, 2500);
+      }
+
+      /* ── Users table ── */
+      async function loadUsers() {
+        const el = document.getElementById("usersTable");
+        if (!el) return;
+        const d = await api("/api/users");
+        if (!d || d.error) {
+          el.innerHTML = '<p class="muted">Données non disponibles.</p>';
+          return;
+        }
+        let h =
+          '<table class="dt"><thead><tr><th>#</th><th>User ID</th><th>Évaluations</th></tr></thead><tbody>';
+        d.slice(0, 20).forEach((u, i) => {
+          h += `<tr><td>${i + 1}</td><td>${u.userId}</td><td>${u.n_ratings}</td></tr>`;
+        });
+        el.innerHTML = h + "</tbody></table>";
+      }
+
+      /* ── Training ── */
+      async function startTraining() {
+        const btn = document.getElementById("btnTrain");
+        const al = document.getElementById("trainAlert");
+        al.style.display = "none";
+        totalEpochs = parseInt(document.getElementById("pEpochs").value) || 50;
+        btn.disabled = true;
+        setText("trainBadge", "En cours");
+        document.getElementById("trainBadge").className = "badge b-warn";
+        document.getElementById("trainProg").style.display = "block";
+        document.getElementById("trainLog").innerHTML =
+          '<span class="linfo">Initialisation du modèle…\n</span>';
+        document.getElementById("liveCard").style.display = "block";
+
+        const params = {
+          embed_dim: parseInt(document.getElementById("pEmbed").value),
+          n_layers: parseInt(document.getElementById("pLayers").value),
+          lr: parseFloat(document.getElementById("pLr").value),
+          decay: parseFloat(document.getElementById("pDecay").value),
+          batch_size: parseInt(document.getElementById("pBatch").value),
+          epochs: totalEpochs,
+          topk: parseInt(document.getElementById("pTopk").value),
+        };
+        const d = await api("/api/train", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(params),
+        });
+        if (d && d.error) {
+          al.textContent = d.error;
+          al.style.display = "block";
+          btn.disabled = false;
+          return;
+        }
+        initLiveChart();
+        pollIv = setInterval(pollTrain, 1800);
+      }
+
+      async function loadExistingModel() {
+        const d = await api("/api/load-model", { method: "POST" });
+        const al = document.getElementById("trainAlert");
+        if (d && d.error) {
+          al.textContent = d.error.substring(0, 500);
+          al.style.display = "block";
+        } else {
+          al.style.display = "none";
+          document.getElementById("trainBadge").textContent = "Modèle chargé";
+          document.getElementById("trainBadge").className = "badge b-ok";
+          refreshStatus();
+        }
+      }
+
+      async function pollTrain() {
+        const d = await api("/api/train-log");
+        if (!d) return;
+        const log = document.getElementById("trainLog");
+        log.innerHTML = "";
+        d.log.forEach((r) => {
+          log.innerHTML += `<span class="linfo">Epoch ${String(r.epoch).padStart(3)}/${totalEpochs}</span>  Loss: <span class="lwarn">${r.loss}</span>  Recall@K: <span class="lok">${r.recall}</span>  NDCG@K: <span class="lok">${r.ndcg}</span>  (${r.time}s)\n`;
+        });
+        log.scrollTop = log.scrollHeight;
+        if (d.log.length) {
+          const last = d.log[d.log.length - 1];
+          const pct = Math.round((last.epoch / totalEpochs) * 100);
+          document.getElementById("pbFill").style.width = pct + "%";
+          document.getElementById("pbLabel").textContent =
+            `Epoch ${last.epoch} / ${totalEpochs} — ${pct}%`;
+          updateLiveChart(d.log);
+        }
+        if (!d.training) {
+          clearInterval(pollIv);
+          pollIv = null;
+          document.getElementById("btnTrain").disabled = false;
+          const ok = !d.error;
+          document.getElementById("trainBadge").textContent = ok
+            ? "Terminé ✔"
+            : "Erreur";
+          document.getElementById("trainBadge").className =
+            "badge " + (ok ? "b-ok" : "b-err");
+          refreshStatus();
+        }
+      }
+
+      function initLiveChart() {
+        const ctx = document.getElementById("liveChart").getContext("2d");
+        if (liveChart) liveChart.destroy();
+        liveChart = new Chart(ctx, {
+          type: "line",
+          data: {
+            labels: [],
+            datasets: [
+              {
+                label: "Recall@K",
+                data: [],
+                borderColor: "#16a34a",
+                backgroundColor: "transparent",
+                tension: 0.3,
+                pointRadius: 3,
+              },
+              {
+                label: "NDCG@K",
+                data: [],
+                borderColor: "#2563eb",
+                backgroundColor: "transparent",
+                tension: 0.3,
+                pointRadius: 3,
+              },
+            ],
+          },
+          options: {
+            animation: false,
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: "top" } },
+            scales: { y: { beginAtZero: true } },
+          },
+        });
+      }
+      function updateLiveChart(log) {
+        if (!liveChart) return;
+        liveChart.data.labels = log.map((r) => "E" + r.epoch);
+        liveChart.data.datasets[0].data = log.map((r) => r.recall);
+        liveChart.data.datasets[1].data = log.map((r) => r.ndcg);
+        liveChart.update("none");
+      }
+
+      /* ── Recommendations ── */
+      async function getRecs() {
+        const al = document.getElementById("recAlert");
+        const out = document.getElementById("recOut");
+        al.style.display = "none";
+        out.style.display = "none";
+        const d = await api("/api/recommend", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            user_id: parseInt(document.getElementById("recUserId").value),
+            topk: parseInt(document.getElementById("recK").value),
+          }),
+        });
+        if (!d || d.error) {
+          al.textContent = d
+            ? d.error.includes("non chargé")
+              ? "⚠ Modèle non chargé. Allez dans l'onglet Entraînement et chargez ou entraînez le modèle."
+              : d.error.substring(0, 400)
+            : "Serveur inaccessible.";
+          al.style.display = "block";
+          return;
+        }
+        document.getElementById("recCnt").textContent =
+          "Top " + d.recommendations.length;
+        document.getElementById("recList").innerHTML = d.recommendations
+          .map((r) => {
+            const rc =
+              r.rank === 1
+                ? "rgold"
+                : r.rank === 2
+                  ? "rsilver"
+                  : r.rank === 3
+                    ? "rbronze"
+                    : "";
+            return `<div class="ri"><div class="rrank ${rc}">${r.rank}</div><div style="flex:1;min-width:0"><div class="rtitle">${r.title}</div><div class="rgenre">${r.genres.replace(/\|/g, " · ")}</div></div><div class="rscore">${r.score.toFixed(3)}</div></div>`;
+          })
+          .join("");
+        document.getElementById("seenList").innerHTML = d.seen_sample
+          .map(
+            (f) =>
+              `<div class="ri"><div class="rrank" style="background:#f1f5f9;color:#64748b">✓</div><div style="flex:1;min-width:0"><div class="rtitle">${f.title}</div><div class="rgenre">${f.genres.replace(/\|/g, " · ")}</div></div></div>`,
+          )
+          .join("");
+        out.style.display = "grid";
+      }
+
+      /* ── Metrics ── */
+      async function loadMetrics() {
+        const d = await api("/api/metrics");
+        if (!d || d.error) return;
+        setText("mRecall", d.best_recall.toFixed(4));
+        setText("mNdcg", d.best_ndcg.toFixed(4));
+        setText("mEpoch", d.best_epoch);
+        const labels = d.history.map((r) => "E" + r.epoch);
+        const ctxL = document.getElementById("cLoss").getContext("2d");
+        if (cLoss) cLoss.destroy();
+        cLoss = new Chart(ctxL, {
+          type: "line",
+          data: {
+            labels,
+            datasets: [
+              {
+                label: "BPR Loss",
+                data: d.history.map((r) => r.loss),
+                borderColor: "#dc2626",
+                backgroundColor: "rgba(220,38,38,.07)",
+                fill: true,
+                tension: 0.3,
+                pointRadius: 3,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: { y: { beginAtZero: false } },
+          },
+        });
+        const ctxM = document.getElementById("cMetrics").getContext("2d");
+        if (cMetrics) cMetrics.destroy();
+        cMetrics = new Chart(ctxM, {
+          type: "line",
+          data: {
+            labels,
+            datasets: [
+              {
+                label: "Recall@20",
+                data: d.history.map((r) => r.recall),
+                borderColor: "#16a34a",
+                backgroundColor: "transparent",
+                tension: 0.3,
+                pointRadius: 3,
+              },
+              {
+                label: "NDCG@20",
+                data: d.history.map((r) => r.ndcg),
+                borderColor: "#2563eb",
+                backgroundColor: "transparent",
+                tension: 0.3,
+                pointRadius: 3,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { position: "top" } },
+            scales: { y: { beginAtZero: true } },
+          },
+        });
+        let h =
+          '<table class="dt"><thead><tr><th>Epoch</th><th>Loss BPR</th><th>Recall@20</th><th>NDCG@20</th></tr></thead><tbody>';
+        d.history.forEach((r) => {
+          const b = r.epoch === d.best_epoch;
+          h += `<tr style="${b ? "background:#eff6ff;font-weight:600" : ""}"><td>${r.epoch}${b ? " ★" : ""}</td><td>${r.loss.toFixed(4)}</td><td>${r.recall.toFixed(4)}</td><td>${r.ndcg.toFixed(4)}</td></tr>`;
+        });
+        document.getElementById("histTable").innerHTML = h + "</tbody></table>";
+      }
+
+      /* ── Init ── */
+      refreshStatus();
+      setInterval(refreshStatus, 5000);
+    </script>
+  </body>
+</html>
